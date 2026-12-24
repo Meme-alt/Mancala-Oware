@@ -1,0 +1,126 @@
+"""Mancala board model and rule engine.
+
+This module contains the Board class, which stores the pits and
+stores of a Mancala game and applies the game rules:
+sowing stones, skipping the opponent's store and captures.
+"""
+
+
+class Board:
+    """A Mancala board.
+
+    The board is made up of a matrix with 2 rows. With each row
+    representing a player's pits. Each pit contains the exact same
+    number of stones at the start and the last column
+    of each row is that player's store.
+
+    Attributes:
+        nr_pits: Number of pits on each player's side.
+        nr_stones: Number of stones placed in each pit at the start.
+        board: The 2-row matrix of stone counts, created by
+            setup_board().
+    """
+
+    def __init__(self, nr_pits, nr_stones):
+        """Create a board with the given size.
+
+        Args:
+            nr_pits: Number of pits on each player's side.
+            nr_stones: Number of stones in each pit at the start.
+
+        Raises:
+            ValueError: If nr_pits or nr_stones is less than 1.
+        """
+        if nr_pits < 1:
+            raise ValueError("Invalid number of pits")
+        if nr_stones < 1:
+            raise ValueError("Invalid number of stones")
+        self.nr_pits = nr_pits
+        self.nr_stones = nr_stones
+
+    def setup_board(self):
+        """Fill every pit with nr_stones and empty both stores.
+
+        Returns:
+            The new board matrix.
+        """
+        self.board = [
+            [self.nr_stones] * self.nr_pits + [0],
+            [self.nr_stones] * self.nr_pits + [0],
+        ]
+        return self.board
+
+    def print_board(self):
+        """Print the board from player 1's side.
+
+        Player 1's pits are at the bottom, player 2's pits on top.
+        """
+        print("Player 2:", self.board[1][:-1][::-1],
+              "store:", self.board[1][-1])
+        print("Player 1:", self.board[0][:-1],
+              "store:", self.board[0][-1])
+
+    def print_reverse_board(self):
+        """Print the board from player 2's side.
+
+        Player 2's pits are at the bottom, player 1's pits on top.
+        """
+        print("Player 1:", self.board[0][:-1][::-1],
+              "store:", self.board[0][-1])
+        print("Player 2:", self.board[1][:-1],
+              "store:", self.board[1][-1])
+
+    def move(self, pit, player):
+        """Play all stones from one pit for the given player.
+
+        The stones from the chosen pit are moved with each stone going
+        into the next pit and then the next one after that if it
+        reaches the end of the player's side it puts a stone in the
+        store before it goes to the opponent's side. The function
+        returns whether the last stone ends up in the player's store
+        (because he should get another turn). The function
+        checks for captures if a player's last stone ends up in
+        one of their own pits that is empty they capture all the
+        opponent's stones in the opposite pit.
+
+        Args:
+            pit: Pit number on the player's side, from 1 to nr_pits.
+            player: The player making the move, 1 or 2.
+
+        Returns:
+            True if the last stone landed in the player's own store,
+            which gives the player an extra turn; False otherwise.
+
+        Raises:
+            ValueError: If the player or pit number is invalid, or
+                the chosen pit is empty.
+        """
+        if player != 1 and player != 2:
+            raise ValueError("Invalid player")
+        if pit < 1 or pit > self.nr_pits:
+            raise ValueError("Invalid pit")
+        row = player - 1
+        col = pit - 1
+        if self.board[row][col] == 0:
+            raise ValueError("Pit is empty")
+        stones = self.board[row][col]
+        self.board[row][col] = 0
+        while stones > 0:
+            col = col + 1
+            if col > self.nr_pits:
+                row = 1 - row
+                col = 0
+            if col == self.nr_pits and row != player - 1:
+                continue
+            self.board[row][col] += 1
+            stones -= 1
+        own_row = player - 1
+        opposite_col = self.nr_pits - 1 - col
+        if (row == own_row and col != self.nr_pits
+                and self.board[row][col] == 1
+                and self.board[1 - row][opposite_col] > 0):
+            captured = self.board[1 - row][opposite_col] + 1
+            self.board[row][self.nr_pits] += captured
+            self.board[1 - row][opposite_col] = 0
+            self.board[row][col] = 0
+        return row == own_row and col == self.nr_pits
