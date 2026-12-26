@@ -19,6 +19,8 @@ class Board:
         nr_stones: Number of stones placed in each pit at the start.
         board: The 2-row matrix of stone counts, created by
             setup_board().
+        last_path: List of (row, col) slots that received a stone
+            in the last move, in order. Created by move().
     """
 
     def __init__(self, nr_pits, nr_stones):
@@ -81,7 +83,8 @@ class Board:
         (because he should get another turn). The function
         checks for captures if a player's last stone ends up in
         one of their own pits that is empty they capture all the
-        opponent's stones in the opposite pit.
+        opponent's stones in the opposite pit. It also saves every
+        slot that receives a stone, in order, in last_path.
 
         Args:
             pit: Pit number on the player's side, from 1 to nr_pits.
@@ -105,6 +108,7 @@ class Board:
             raise ValueError("Pit is empty")
         stones = self.board[row][col]
         self.board[row][col] = 0
+        self.last_path = []
         while stones > 0:
             col = col + 1
             if col > self.nr_pits:
@@ -113,6 +117,7 @@ class Board:
             if col == self.nr_pits and row != player - 1:
                 continue
             self.board[row][col] += 1
+            self.last_path.append((row, col))
             stones -= 1
         own_row = player - 1
         opposite_col = self.nr_pits - 1 - col

@@ -1,10 +1,11 @@
-"""Console demo for the Mancala rule engine.
+"""Start the Mancala game.
 
-Asks for the board size, then repeatedly asks for a player and a
-pit, applies the move and prints the board. Invalid input is
+Asks for the number of pits and stones in the console, then opens
+the game window with a board of that size. Invalid sizes are
 reported and asked again.
 """
 from board import Board
+from gui import MancalaGUI
 
 
 def read_int(message):
@@ -24,28 +25,13 @@ def read_int(message):
 
 
 while True:
+    nr_pits = read_int("Input the number of pits: ")
+    nr_stones = read_int("Input the number of stones: ")
     try:
-        nr_pits = int(input("Input the number of pits: "))
-        nr_stones = int(input("Input the number of stones: "))
         board = Board(nr_pits, nr_stones)
         break
     except ValueError as error:
         print("Error:", error)
 board.setup_board()
-board.print_board()
-while True:
-    player = read_int("Input the player: ")
-    if player == 1:
-        board.print_board()
-    else:
-        board.print_reverse_board()
-    pit = read_int("Input the pit: ")
-    try:
-        board.move(pit, player)
-    except ValueError as error:
-        print("Error:", error)
-        continue
-    if player == 1:
-        board.print_board()
-    else:
-        board.print_reverse_board()
+app = MancalaGUI(board)
+app.mainloop()

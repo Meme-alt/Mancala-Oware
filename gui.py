@@ -1,0 +1,177 @@
+"""Mancala GUI and animation.
+
+This module contains the MancalaGUI class, which is responsible for
+generating the window, displaying the pits and stores on the window,
+reacting when a pit is selected and animating the sowing of the
+stones.
+"""
+
+import tkinter as tk
+
+PIT = 80
+GAP = 20
+STORE = 100
+MARGIN = 30
+
+
+class MancalaGUI(tk.Tk):
+    """The window that displays and controls a Mancala board.
+
+    Attributes:
+        board: The Board object being displayed.
+        canvas: The canvas the board is drawn on.
+        message: The label under the board that shows errors.
+        animating: True while a move is being animated.
+    """
+
+    def __init__(self, board):
+        """Create a window and display for the given board.
+
+        Args:
+            board: The board object that must be displayed.
+        """
+        tk.Tk.__init__(self)
+        self.board = board
+        width = self.pit_x(board.nr_pits) + STORE + MARGIN
+        height = 2 * MARGIN + 2 * PIT + GAP
+        self.canvas = tk.Canvas(self, width=width, height=height, bg="orange")
+        self.canvas.pack()
+        self.message = tk.Label(self, text="", font=("Arial", 14))
+        self.message.pack()
+        self.animating = False
+        self.draw()
+
+    def pit_x(self, col):
+        """Calculate the position of the pit on the x-axis.
+
+        Args:
+            col: The column of the pit.
+
+        Returns:
+            The exact position of the pit on the x-axis.
+        """
+        return MARGIN + STORE + GAP + col * (PIT + GAP)
+
+    def draw_pit(self, x, y, stones, n, player, pit):
+        """Draw a pit on the canvas.
+
+        If the pit has at least 1 stone and no animation is running,
+        it gets a green highlight, otherwise it gets a black one.
+        Each pit is given a tag, and every time a pit is clicked it
+        triggers the pit_clicked function for that specific pit.
+
+        Args:
+            x: The position of the pit on the x-axis.
+            y: The position of the pit on the y-axis.
+            stones: The number of stones in the pit.
+            n: 1 if the pit is in the top row, 0 if in the bottom row.
+            player: The player the pit belongs to, 1 or 2.
+            pit: The pit number on the player's side, from 1 to
+                nr_pits.
+        """
+        tag = f"pit_{player}_{pit}"
+        if stones > 0 and not self.animating:
+            outline = "green"
+            width = 5
+        else:
+            outline = "black"
+            width = 1
+        if n == 1:
+            self.canvas.create_oval(x, y, x + PIT, y + PIT, fill="cyan",
+                                    outline=outline, width=width, tags=tag)
+        else:
+            self.canvas.create_oval(x, y, x + PIT, y + PIT, fill="red",
+                                    outline=outline, width=width, tags=tag)
+        self.canvas.create_text(x + PIT / 2, y + PIT / 2, text=str(stones),
+                                font=("Arial", 18), fill="black", tags=tag)
+        self.canvas.tag_bind(tag, "<Button-1>",
+                             lambda event: self.pit_clicked(player, pit))
+
+    def draw_store(self, x, stones, n):
+        """Draw a store on the canvas.
+
+        Args:
+            x: The position of the store on the x-axis.
+            stones: The number of stones in the store.
+            n: 1 for the store of the top player, 0 for the bottom one.
+        """
+        bottom = MARGIN + 2 * PIT + GAP
+        if n == 1:
+            self.canvas.create_oval(x, MARGIN, x + STORE, bottom, fill="cyan")
+        else:
+            self.canvas.create_oval(x, MARGIN, x + STORE, bottom, fill="red")
+        self.canvas.create_text(x + STORE / 2, (MARGIN + bottom) / 2,
+                                text=str(stones), font=("Arial", 22),
+                                fill="black")
+
+    def draw(self, cells=None):
+        """Draw the board.
+
+        Deletes everything from the previous board first and
+        then draws a new board using the new values.
+
+        Args:
+            cells: The stone counts to display. If not given, the
+                real board is drawn.
+        """
+        self.canvas.delete("all")
+        if cells is None:
+            cells = self.board.board
+        n = self.board.nr_pits
+        top_y = MARGIN
+        bottom_y = MARGIN + PIT + GAP
+        for i in range(n):
+            self.draw_pit(self.pit_x(n - 1 - i), top_y, cells[1][i],
+                          1, 2, i + 1)
+            self.draw_pit(self.pit_x(i), bottom_y, cells[0][i],
+                          0, 1, i + 1)
+        self.draw_store(MARGIN, cells[1][n], 1)
+        self.draw_store(self.pit_x(n), cells[0][n], 0)
+
+    def pit_clicked(self, player, pit):
+        """Handle a click on a pit.
+
+        If a pit is clicked it first checks if an animation is
+        currently running. If not, it makes the move on the board
+        and, if the move is legal, starts the animation. If the move
+        is illegal, the error is shown under the board.
+
+        Args:
+            player: The player the pit belongs to, 1 or 2.
+            pit: The pit number on the player's side, from 1 to
+                nr_pits.
+        """
+        if self.animating:
+            return
+        before = [row[:] for row in self.board.board]
+        try:
+            self.board.move(pit, player)
+        except ValueError as error:
+            self.message.config(text=str(error))
+            return
+        self.message.config(text="")
+        before[player - 1][pit - 1] = 0
+        self.animating = True
+        self.animate(before, 0)
+
+    def animate(self, cells, step):
+        """Play one step of the move animation.
+
+        Using last_path, which is a list with every slot that gets one
+        more stone from the current move, it adds one stone at a time
+        to cells and displays the new board. It then schedules the
+        next step after 300 milliseconds. When all stones are placed,
+        it draws the real board.
+
+        Args:
+            cells: The copy of the board being filled in for display.
+            step: The index of the next slot in last_path.
+        """
+        if step == len(self.board.last_path):
+            self.animating = False
+            self.draw()
+            return
+        row, col = self.board.last_path[step]
+        cells[row][col] += 1
+        self.draw(cells)
+        self.after(300, self.animate, cells, step + 1)
