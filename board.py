@@ -21,6 +21,8 @@ class Board:
             setup_board().
         last_path: List of (row, col) slots that received a stone
             in the last move, in order. Created by move().
+        current_player: The player whose turn it is, 1 or 2.
+            Set to 1 by setup_board() and switched by move().
     """
 
     def __init__(self, nr_pits, nr_stones):
@@ -43,9 +45,12 @@ class Board:
     def setup_board(self):
         """Fill every pit with nr_stones and empty both stores.
 
+        Also sets current_player to 1, so player 1 starts.
+
         Returns:
             The new board matrix.
         """
+        self.current_player = 1
         self.board = [
             [self.nr_stones] * self.nr_pits + [0],
             [self.nr_stones] * self.nr_pits + [0],
@@ -84,7 +89,9 @@ class Board:
         checks for captures if a player's last stone ends up in
         one of their own pits that is empty they capture all the
         opponent's stones in the opposite pit. It also saves every
-        slot that receives a stone, in order, in last_path.
+        slot that receives a stone, in order, in last_path. At
+        the end it passes the turn to the other player unless
+        there is an extra turn.
 
         Args:
             pit: Pit number on the player's side, from 1 to nr_pits.
@@ -95,11 +102,14 @@ class Board:
             which gives the player an extra turn; False otherwise.
 
         Raises:
-            ValueError: If the player or pit number is invalid, or
+            ValueError: If the player or pit number is invalid,
+                if it is not this player's turn or
                 the chosen pit is empty.
         """
         if player != 1 and player != 2:
             raise ValueError("Invalid player")
+        if player != self.current_player:
+            raise ValueError(f"It is player {self.current_player}'s turn")
         if pit < 1 or pit > self.nr_pits:
             raise ValueError("Invalid pit")
         row = player - 1
@@ -128,4 +138,39 @@ class Board:
             self.board[row][self.nr_pits] += captured
             self.board[1 - row][opposite_col] = 0
             self.board[row][col] = 0
-        return row == own_row and col == self.nr_pits
+        extra_turn = row == own_row and col == self.nr_pits
+        if not extra_turn:
+            self.current_player = 3 - self.current_player
+        return extra_turn
+
+    def check_win(self):
+        """Check if the game ended and who won the game.
+
+        It goes through each pit and checks if there is at least one
+        stone left. If there are no stones in any pits on a row the game
+        ends, it will then take all the stones from the other player's
+        pits and add them to the store it then compares the amount of
+        stones in each store to find the winner.
+
+        Returns:
+            -1 if the game hasn't ended
+            0 if the game is a draw
+            1 or 2 for the winner
+        """
+        ok = True
+        for row in range(2):
+            for col in range(self.nr_pits):
+                if self.board[row][col] != 0:
+                    ok = False
+            if ok:
+                other = 1 - row
+                for col in range(self.nr_pits):
+                    self.board[other][self.nr_pits] += self.board[other][col]
+                    self.board[other][col] = 0
+                if self.board[0][self.nr_pits] > self.board[1][self.nr_pits]:
+                    return 1
+                if self.board[1][self.nr_pits] > self.board[0][self.nr_pits]:
+                    return 2
+                return 0
+            ok = True
+        return -1

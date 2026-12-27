@@ -22,6 +22,8 @@ class MancalaGUI(tk.Tk):
         canvas: The canvas the board is drawn on.
         message: The label under the board that shows errors.
         animating: True while a move is being animated.
+        game_over: True once the game has ended.
+        turn_label: The label that shows whose turn it is or who won.
     """
 
     def __init__(self, board):
@@ -39,6 +41,10 @@ class MancalaGUI(tk.Tk):
         self.message = tk.Label(self, text="", font=("Arial", 14))
         self.message.pack()
         self.animating = False
+        self.game_over = False
+        self.turn_label = tk.Label(self, text="Player 1's turn",
+                                   font=("Arial", 16))
+        self.turn_label.pack()
         self.draw()
 
     def pit_x(self, col):
@@ -55,7 +61,9 @@ class MancalaGUI(tk.Tk):
     def draw_pit(self, x, y, stones, n, player, pit):
         """Draw a pit on the canvas.
 
-        If the pit has at least 1 stone and no animation is running,
+        If the pit has at least 1 stone, the game isn't over,
+        the pit belongs to the current player
+        and no animation is running,
         it gets a green highlight, otherwise it gets a black one.
         Each pit is given a tag, and every time a pit is clicked it
         triggers the pit_clicked function for that specific pit.
@@ -70,7 +78,8 @@ class MancalaGUI(tk.Tk):
                 nr_pits.
         """
         tag = f"pit_{player}_{pit}"
-        if stones > 0 and not self.animating:
+        if (stones > 0 and not self.animating and not self.game_over
+                and player == self.board.current_player):
             outline = "green"
             width = 5
         else:
@@ -131,17 +140,18 @@ class MancalaGUI(tk.Tk):
     def pit_clicked(self, player, pit):
         """Handle a click on a pit.
 
-        If a pit is clicked it first checks if an animation is
-        currently running. If not, it makes the move on the board
-        and, if the move is legal, starts the animation. If the move
-        is illegal, the error is shown under the board.
+        If an animation is running or the game is over, it does
+        nothing. Otherwise it makes the move on the board and, if the
+        move is legal, starts the animation. If the move is illegal,
+        for example if the pit belongs to the other player, the error
+        is shown under the board.
 
         Args:
             player: The player the pit belongs to, 1 or 2.
             pit: The pit number on the player's side, from 1 to
                 nr_pits.
         """
-        if self.animating:
+        if self.animating or self.game_over:
             return
         before = [row[:] for row in self.board.board]
         try:
@@ -161,7 +171,7 @@ class MancalaGUI(tk.Tk):
         more stone from the current move, it adds one stone at a time
         to cells and displays the new board. It then schedules the
         next step after 300 milliseconds. When all stones are placed,
-        it draws the real board.
+        it calls end_turn.
 
         Args:
             cells: The copy of the board being filled in for display.
@@ -169,9 +179,29 @@ class MancalaGUI(tk.Tk):
         """
         if step == len(self.board.last_path):
             self.animating = False
-            self.draw()
+            self.end_turn()
             return
         row, col = self.board.last_path[step]
         cells[row][col] += 1
         self.draw(cells)
         self.after(300, self.animate, cells, step + 1)
+
+    def end_turn(self):
+        """End the turn of the player and draw the board.
+
+        If the check_win function says the game is over
+        it will show either a draw or the winner depending
+        on the result from check_win otherwise ends the turn
+        of the player and draws the board.
+        """
+        result = self.board.check_win()
+        if result == -1:
+            player = self.board.current_player
+            self.turn_label.config(text=f"Player {player}'s turn")
+        else:
+            self.game_over = True
+            if result == 0:
+                self.turn_label.config(text="Draw!")
+            else:
+                self.turn_label.config(text=f"Player {result} wins!")
+        self.draw()
