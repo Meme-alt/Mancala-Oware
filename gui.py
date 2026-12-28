@@ -7,6 +7,7 @@ stones.
 """
 
 import tkinter as tk
+from ai import AI
 
 PIT = 80
 GAP = 20
@@ -24,16 +25,27 @@ class MancalaGUI(tk.Tk):
         animating: True while a move is being animated.
         game_over: True once the game has ended.
         turn_label: The label that shows whose turn it is or who won.
+        ai_player: The player controlled by a computer, 1 or 2
+            or None if both players are human.
+        ai: The AI object that chooses the computer's moves, or
+            None if there is no computer player.
     """
 
-    def __init__(self, board):
+    def __init__(self, board, ai_player=None):
         """Create a window and display for the given board.
 
         Args:
             board: The board object that must be displayed.
+            ai_player: The player controlled by a computer, 1 or 2
+                or None if both players are human.
         """
         tk.Tk.__init__(self)
         self.board = board
+        self.ai_player = ai_player
+        if ai_player is None:
+            self.ai = None
+        else:
+            self.ai = AI(board, board.nr_pits, ai_player)
         width = self.pit_x(board.nr_pits) + STORE + MARGIN
         height = 2 * MARGIN + 2 * PIT + GAP
         self.canvas = tk.Canvas(self, width=width, height=height, bg="orange")
@@ -67,6 +79,8 @@ class MancalaGUI(tk.Tk):
         it gets a green highlight, otherwise it gets a black one.
         Each pit is given a tag, and every time a pit is clicked it
         triggers the pit_clicked function for that specific pit.
+        It also does not give highlights to the pits of an
+        ai player.
 
         Args:
             x: The position of the pit on the x-axis.
@@ -79,7 +93,8 @@ class MancalaGUI(tk.Tk):
         """
         tag = f"pit_{player}_{pit}"
         if (stones > 0 and not self.animating and not self.game_over
-                and player == self.board.current_player):
+                and player == self.board.current_player and
+                player != self.ai_player):
             outline = "green"
             width = 5
         else:
@@ -140,11 +155,9 @@ class MancalaGUI(tk.Tk):
     def pit_clicked(self, player, pit):
         """Handle a click on a pit.
 
-        If an animation is running or the game is over, it does
-        nothing. Otherwise it makes the move on the board and, if the
-        move is legal, starts the animation. If the move is illegal,
-        for example if the pit belongs to the other player, the error
-        is shown under the board.
+        If an animation is running, the game is over or it is
+        the ai's turn to move, it does nothing. Otherwise it
+        triggers the play_move function.
 
         Args:
             player: The player the pit belongs to, 1 or 2.
@@ -153,16 +166,9 @@ class MancalaGUI(tk.Tk):
         """
         if self.animating or self.game_over:
             return
-        before = [row[:] for row in self.board.board]
-        try:
-            self.board.move(pit, player)
-        except ValueError as error:
-            self.message.config(text=str(error))
+        if self.board.current_player == self.ai_player:
             return
-        self.message.config(text="")
-        before[player - 1][pit - 1] = 0
-        self.animating = True
-        self.animate(before, 0)
+        self.play_move(player, pit)
 
     def animate(self, cells, step):
         """Play one step of the move animation.
@@ -197,7 +203,11 @@ class MancalaGUI(tk.Tk):
         result = self.board.check_win()
         if result == -1:
             player = self.board.current_player
-            self.turn_label.config(text=f"Player {player}'s turn")
+            if player == self.ai_player:
+                self.turn_label.config(text="Computer's turn")
+                self.after(500, self.ai_turn)
+            else:
+                self.turn_label.config(text=f"Player {player}'s turn")
         else:
             self.game_over = True
             if result == 0:
@@ -205,3 +215,34 @@ class MancalaGUI(tk.Tk):
             else:
                 self.turn_label.config(text=f"Player {result} wins!")
         self.draw()
+
+    def play_move(self, player, pit):
+        """Make the move on the board.
+
+        It calls the move function, if the move isn't legal
+        it shows an error. Otherwise it sets self.animating true
+        and triggers the animate function.
+
+        Args:
+            player: The player the pit belongs to, 1 or 2.
+            pit: The pit number on the player's side.
+        """
+        before = [row[:] for row in self.board.board]
+        try:
+            self.board.move(pit, player)
+        except ValueError as error:
+            self.message.config(text=str(error))
+            return
+        self.message.config(text="")
+        before[player - 1][pit - 1] = 0
+        self.animating = True
+        self.animate(before, 0)
+
+    def ai_turn(self):
+        """Make the ai's chosen move.
+
+        Receives the pit the ai wants to move and triggers
+        the play_move function.
+        """
+        pit = self.ai.random_bot()
+        self.play_move(self.ai_player, pit)

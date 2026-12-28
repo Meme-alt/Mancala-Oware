@@ -174,3 +174,23 @@ class Board:
                 return 0
             ok = True
         return -1
+
+    def legal_moves(self, player):
+        """Find all legal moves.
+
+        Goes through each pit and checks if there is at least one
+        stone inside, every pit that does have at least one stone is
+        put in the moves list.
+
+        Args:
+            player: The player whose moves are listed.
+
+        Returns:
+            A list of pit numbers that have at least one stone.
+        """
+        row = player - 1
+        moves = []
+        for col in range(self.nr_pits):
+            if self.board[row][col] > 0:
+                moves.append(col + 1)
+        return moves
