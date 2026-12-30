@@ -7,7 +7,12 @@ stones.
 """
 
 import tkinter as tk
+from datetime import datetime
+from tkinter import messagebox
+
 from ai import AI
+from history import save_game, load_history, statistics
+from history import save_state, load_state
 
 PIT = 80
 GAP = 20
@@ -29,6 +34,11 @@ class MancalaGUI(tk.Tk):
             or None if both players are human.
         ai: The AI object that chooses the computer's moves, or
             None if there is no computer player.
+        score_label: The label that shows the score.
+        new_game_button: The button used to start a new game.
+        stats_button: The button used to display statistics.
+        save_button: The button used to save the game.
+        load_button: The button used to load the saved game.
     """
 
     def __init__(self, board, ai_player=None):
@@ -57,6 +67,20 @@ class MancalaGUI(tk.Tk):
         self.turn_label = tk.Label(self, text="Player 1's turn",
                                    font=("Arial", 16))
         self.turn_label.pack()
+        self.score_label = tk.Label(self, text="", font=("Arial", 16))
+        self.score_label.pack()
+        self.new_game_button = tk.Button(self, text="New game",
+                                         command=self.new_game)
+        self.new_game_button.pack()
+        self.stats_button = tk.Button(self, text="Statistics",
+                                      command=self.show_statistics)
+        self.stats_button.pack()
+        self.save_button = tk.Button(self, text="Save game",
+                                     command=self.save_current_game)
+        self.save_button.pack()
+        self.load_button = tk.Button(self, text="Load game",
+                                     command=self.load_saved_game)
+        self.load_button.pack()
         self.draw()
 
     def pit_x(self, col):
@@ -132,7 +156,8 @@ class MancalaGUI(tk.Tk):
         """Draw the board.
 
         Deletes everything from the previous board first and
-        then draws a new board using the new values.
+        then draws a new board using the new values also updates
+        the score label.
 
         Args:
             cells: The stone counts to display. If not given, the
@@ -151,6 +176,8 @@ class MancalaGUI(tk.Tk):
                           0, 1, i + 1)
         self.draw_store(MARGIN, cells[1][n], 1)
         self.draw_store(self.pit_x(n), cells[0][n], 0)
+        self.score_label.config(
+            text=f"Player 1: {cells[0][n]}    Player 2: {cells[1][n]}")
 
     def pit_clicked(self, player, pit):
         """Handle a click on a pit.
@@ -197,7 +224,8 @@ class MancalaGUI(tk.Tk):
 
         If the check_win function says the game is over
         it will show either a draw or the winner depending
-        on the result from check_win otherwise ends the turn
+        on the result from check_win and records the game
+        sending it to be saved in history.json otherwise ends the turn
         of the player and draws the board.
         """
         result = self.board.check_win()
@@ -210,6 +238,7 @@ class MancalaGUI(tk.Tk):
                 self.turn_label.config(text=f"Player {player}'s turn")
         else:
             self.game_over = True
+            self.record_game(result)
             if result == 0:
                 self.turn_label.config(text="Draw!")
             else:
@@ -242,7 +271,117 @@ class MancalaGUI(tk.Tk):
         """Make the ai's chosen move.
 
         Receives the pit the ai wants to move and triggers
-        the play_move function.
+        the play_move function. If the game is over,
+        is currently animating or it is
+        not the ai's turn it does nothing.
         """
+        if (self.animating or self.game_over
+                or self.board.current_player != self.ai_player):
+            return
         pit = self.ai.random_bot()
         self.play_move(self.ai_player, pit)
+
+    def new_game(self):
+        """Generate a new game on the board.
+
+        Sets up a new board identical to the one in the beginning
+        and starts a new game.
+        """
+        if self.animating:
+            return
+        self.board.setup_board()
+        self.game_over = False
+        self.message.config(text="")
+        self.turn_label.config(text="Player 1's turn")
+        self.draw()
+
+    def record_game(self, result):
+        """Save all information about the game on the board.
+
+        This function first takes all necessary information such as
+        time, mode, number of stones, number of pits, score
+        and the winner and gives them to the save_game function.
+
+        Args:
+            result: The result of the game being recorded.
+        """
+        n = self.board.nr_pits
+        if self.ai_player is None:
+            mode = "two players"
+        else:
+            mode = "vs computer"
+        record = {
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "mode": mode,
+            "pits": n,
+            "stones": self.board.nr_stones,
+            "score_1": self.board.board[0][n],
+            "score_2": self.board.board[1][n],
+            "winner": result,
+        }
+        save_game(record)
+
+    def show_statistics(self):
+        """Display the statistics of the game.
+
+        Takes the information from the history file and
+        then gives them to the statistics function, afterwards
+        it puts the information into lines and displays it.
+        """
+        games = load_history()
+        stats = statistics(games)
+        lines = [
+            f"Games played: {stats['played']}",
+            f"Player 1 wins: {stats['wins_1']}",
+            f"Player 2 wins: {stats['wins_2']}",
+            f"Draws: {stats['draws']}",
+            "",
+            "Last games:",
+        ]
+        for game in games[-5:]:
+            lines.append(f"{game['date']}  {game['mode']}  "
+                         f"{game['score_1']} - {game['score_2']}")
+        messagebox.showinfo("Statistics", "\n".join(lines))
+
+    def save_current_game(self):
+        """Save the current game on the board.
+
+        Takes all information about the current board using
+        the to_dict function and saves it using
+        the save_state function.
+        """
+        if self.animating or self.game_over:
+            self.message.config(text="Nothing to save right now")
+            return
+        data = self.board.to_dict()
+        data["ai_player"] = self.ai_player
+        save_state(data)
+        self.message.config(text="Game saved")
+
+    def load_saved_game(self):
+        """Load the saved game on the board.
+
+        Reads the dictionary from the file and
+        using the load_dict function puts it into the board.
+        """
+        if self.animating:
+            return
+        try:
+            data = load_state()
+            self.board.load_dict(data)
+            self.ai_player = data["ai_player"]
+        except FileNotFoundError:
+            self.message.config(text="No saved game")
+            return
+        except (KeyError, ValueError):
+            self.message.config(text="Saved game is damaged")
+            return
+        if self.ai_player is None:
+            self.ai = None
+        else:
+            self.ai = AI(self.board, self.board.nr_pits, self.ai_player)
+        width = self.pit_x(self.board.nr_pits) + STORE + MARGIN
+        self.canvas.config(width=width)
+        self.game_over = False
+        self.message.config(text="Game loaded")
+        self.end_turn()

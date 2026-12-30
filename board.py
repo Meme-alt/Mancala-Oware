@@ -194,3 +194,50 @@ class Board:
             if self.board[row][col] > 0:
                 moves.append(col + 1)
         return moves
+
+    def to_dict(self):
+        """Turn the board into a dictionary.
+
+        Returns:
+            A dictionary with the following keys:
+            nr_pits: the number of pits.
+            nr_stones: the number of stones.
+            board: the board.
+            current_player: the current player.
+        """
+        return {
+            "nr_pits": self.nr_pits,
+            "nr_stones": self.nr_stones,
+            "board": self.board,
+            "current_player": self.current_player,
+        }
+
+    def load_dict(self, data):
+        """Load the board from the dictionary.
+
+        Takes the information from data and changes
+        the values of the board so it matches, raises
+        ValueError if the board is damaged.
+
+        Args:
+            data: A dictionary with the following keys:
+                nr_pits: the number of pits.
+                nr_stones: the number of stones.
+                board: the board.
+                current_player: the current player.
+
+        Raises:
+            KeyError: If a key is missing.
+            ValueError: If the board has the wrong shape.
+        """
+        nr_pits = data["nr_pits"]
+        nr_stones = data["nr_stones"]
+        board = data["board"]
+        current_player = data["current_player"]
+        if (len(board) != 2 or len(board[0]) != nr_pits + 1
+                or len(board[1]) != nr_pits + 1):
+            raise ValueError("Saved game is damaged")
+        self.nr_pits = nr_pits
+        self.nr_stones = nr_stones
+        self.board = board
+        self.current_player = current_player
